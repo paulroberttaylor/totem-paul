@@ -7,6 +7,7 @@ members = [
     "crates/zmk-ble",
     "crates/zmk-studio",
     "totem",
+    "trainer",
 ]
 
 [workspace.package]
