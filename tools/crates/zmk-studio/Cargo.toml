@@ -4,6 +4,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+build = "build.rs"
 
 [dependencies]
 thiserror.workspace = true
+prost = "0.13"
+serialport = { version = "4", default-features = false }
+
+[build-dependencies]
+prost-build = "0.13"
+protox = "0.7"
