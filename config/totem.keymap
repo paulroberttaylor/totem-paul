@@ -13,14 +13,18 @@
 #define NUM   2
 #define SYM   3
 #define MOUSE 4
+#define GAME  5
+#define TERM  6
+#define ADJ   7
 
-// Home-row mod settings
-&mt {
-    quick-tap-ms = <100>;
-    global-quick-tap;
-    flavor = "tap-preferred";
-    tapping-term-ms = <170>;
-};
+// Key positions by hand (for positional home-row mods)
+#define KEYS_L 0 1 2 3 4 10 11 12 13 14 20 21 22 23 24 25
+#define KEYS_R 5 6 7 8 9 15 16 17 18 19 26 27 28 29 30 31
+#define THUMBS 32 33 34 35 36 37
+
+// Home-row mods are the hml/hmr behaviours below: a mod only activates when the
+// next key is on the OTHER hand (or a thumb), and never while typing fast.
+// (Replaces &mt with global-quick-tap, which misfired on same-hand rolls.)
 
 // Mouse movement — accelerates the longer you hold
 &mmv {
@@ -41,6 +45,51 @@
 };
 
 / {
+    behaviors {
+        hml: home_row_mod_left {
+            compatible = "zmk,behavior-hold-tap";
+            display-name = "Home Row Mod (left)";
+            #binding-cells = <2>;
+            flavor = "balanced";
+            tapping-term-ms = <280>;
+            quick-tap-ms = <175>;
+            require-prior-idle-ms = <150>;
+            bindings = <&kp>, <&kp>;
+            hold-trigger-key-positions = <KEYS_R THUMBS>;
+            hold-trigger-on-release;
+        };
+        hmr: home_row_mod_right {
+            compatible = "zmk,behavior-hold-tap";
+            display-name = "Home Row Mod (right)";
+            #binding-cells = <2>;
+            flavor = "balanced";
+            tapping-term-ms = <280>;
+            quick-tap-ms = <175>;
+            require-prior-idle-ms = <150>;
+            bindings = <&kp>, <&kp>;
+            hold-trigger-key-positions = <KEYS_L THUMBS>;
+            hold-trigger-on-release;
+        };
+        // Tap = tmux prefix (Ctrl+B), hold = TERM layer
+        tmux_term: tmux_term {
+            compatible = "zmk,behavior-hold-tap";
+            display-name = "TMUX / TERM";
+            #binding-cells = <2>;
+            flavor = "tap-preferred";
+            tapping-term-ms = <200>;
+            bindings = <&mo>, <&tmux_prefix>;
+        };
+    };
+
+    conditional_layers {
+        compatible = "zmk,conditional-layers";
+        // Hold both NAV (Tab) and SYM (Bspc) thumbs for ADJUST
+        adjust {
+            if-layers = <NAV SYM>;
+            then-layer = <ADJ>;
+        };
+    };
+
     combos {
         compatible = "zmk,combos";
 
@@ -81,6 +130,7 @@
             timeout-ms = <150>;
             key-positions = <20 31>;
             bindings = <&tog MOUSE>;
+            layers = <BASE NAV NUM SYM MOUSE>;
         };
     };
 
@@ -88,14 +138,47 @@
         // TMUX prefix — sends Ctrl+B
         tmux_prefix: tmux_prefix {
             compatible = "zmk,behavior-macro";
+            display-name = "TMUX prefix";
             #binding-cells = <0>;
             bindings = <&macro_tap &kp LC(B)>;
         };
         // Pound sign £ — Option+3 on macOS
         pound: pound {
             compatible = "zmk,behavior-macro";
+            display-name = "Pound";
             #binding-cells = <0>;
             bindings = <&macro_tap &kp LA(N3)>;
+        };
+        // tmux command: prefix (Ctrl+B) then the key, e.g. &tmx Z = zoom pane
+        tmx: tmux_cmd {
+            compatible = "zmk,behavior-macro-one-param";
+            display-name = "tmux";
+            #binding-cells = <1>;
+            bindings = <&macro_tap &kp LC(B)>, <&macro_param_1to1>, <&macro_tap &kp MACRO_PLACEHOLDER>;
+        };
+        // Neovim (LazyVim) leader: Space then the key, e.g. &ldr E = explorer
+        ldr: nvim_leader {
+            compatible = "zmk,behavior-macro-one-param";
+            display-name = "Leader";
+            #binding-cells = <1>;
+            bindings = <&macro_tap &kp SPACE>, <&macro_param_1to1>, <&macro_tap &kp MACRO_PLACEHOLDER>;
+        };
+        // Leader + two keys, e.g. &ldr2 B D = close buffer
+        ldr2: nvim_leader2 {
+            compatible = "zmk,behavior-macro-two-param";
+            display-name = "Leader x2";
+            #binding-cells = <2>;
+            bindings = <&macro_tap &kp SPACE>, <&macro_param_1to1>, <&macro_tap &kp MACRO_PLACEHOLDER>, <&macro_param_2to1>, <&macro_tap &kp MACRO_PLACEHOLDER>;
+        };
+        // macOS dictation: tap Control twice (set System Settings > Keyboard >
+        // Dictation > Shortcut to "Press Control Key Twice")
+        dictate: dictate {
+            compatible = "zmk,behavior-macro";
+            display-name = "Dictation";
+            #binding-cells = <0>;
+            wait-ms = <30>;
+            tap-ms = <30>;
+            bindings = <&macro_tap &kp RCTRL &kp RCTRL>;
         };
     };
 
@@ -106,13 +189,13 @@
             display-name = "BASE";
 // Colemak DHm + home-row mods
 //             q       w       f       p       b           j       l       u       y       ;
-//   ESC       a/GUI   r/ALT   s/CTL   t/SFT   g           m       n/SFT   e/CTL   i/ALT   o/GUI   TMUX
-//             z       x       c       d       v           k       h       ,       .       /
+//             a/ALT   r/CTL   s/GUI   t/SFT   g           m       n/SFT   e/GUI   i/CTL   o/ALT
+//   ESC       z       x       c       d       v           k       h       ,       .       /       TMUX (hold: TERM)
 //                             DEL/NUM TAB/NAV SPACE       BSPC/SYM ENTER  DEL
             bindings = <
                 &kp Q       &kp W       &kp F       &kp P       &kp B           &kp J       &kp L       &kp U       &kp Y       &kp SEMI
-                &mt LALT A  &mt LCTRL R &mt LGUI S  &mt LSHFT T &kp G           &kp M       &mt RSHFT N &mt RGUI E  &mt RCTRL I &mt RALT O
-    &kp ESC     &kp Z       &kp X       &kp C       &kp D       &kp V           &kp K       &kp H       &kp COMMA   &kp DOT     &kp FSLH    &tmux_prefix
+                &hml LALT A &hml LCTRL R &hml LGUI S &hml LSHFT T &kp G         &kp M       &hmr RSHFT N &hmr RGUI E &hmr RCTRL I &hmr RALT O
+    &kp ESC     &kp Z       &kp X       &kp C       &kp D       &kp V           &kp K       &kp H       &kp COMMA   &kp DOT     &kp FSLH    &tmux_term TERM 0
                                         &lt NUM DEL &lt NAV TAB  &kp SPACE       &lt SYM BSPC &kp RET    &kp DEL
             >;
         };
@@ -122,12 +205,14 @@
 // Navigation — hold TAB (left middle thumb), arrows on right home row
 //             ___     ___     ___     ___     ___         ___     HOME    PG_DN   PG_UP   END
 //   ___       GUI     ALT     CTL     SHIFT   ___         ___     LEFT    DOWN    UP      RIGHT   ___
-//             ___     ___     ___     ___     ___         ___     ___     ___     ___     ___
+//             ___     ___     ___     ___     ___         DICT    英数    かな    CAPSW   ___
 //                             ___     ███     ___         ___     ___     ___
+// DICT = macOS dictation; 英数/かな = English/Japanese input; CAPSW = caps word
+// Hold Tab + Bspc together for ADJUST
             bindings = <
                 &trans      &trans      &trans      &trans      &trans          &trans      &kp HOME    &kp PG_DN   &kp PG_UP   &kp END
                 &kp LALT    &kp LCTRL   &kp LGUI    &kp LSHFT   &trans          &trans      &kp LEFT    &kp DOWN    &kp UP      &kp RIGHT
-    &trans      &trans      &trans      &trans      &trans      &trans          &trans      &trans      &trans      &trans      &trans      &trans
+    &trans      &trans      &trans      &trans      &trans      &trans          &dictate    &kp LANG2   &kp LANG1   &caps_word  &trans      &trans
                                         &trans      &trans      &trans          &trans      &trans      &trans
             >;
         };
@@ -175,6 +260,53 @@
                 &trans      &mkp RCLK       &mkp MCLK       &mkp LCLK       &trans          &trans      &mmv MOVE_LEFT  &mmv MOVE_DOWN      &mmv MOVE_UP        &mmv MOVE_RIGHT
     &trans      &trans      &trans          &trans          &trans          &trans          &trans      &msc SCRL_LEFT  &msc SCRL_DOWN      &msc SCRL_UP        &msc SCRL_RIGHT     &trans
                                             &trans          &trans          &trans          &trans      &trans          &trans
+            >;
+        };
+
+        game_layer {
+            display-name = "GAME";
+// Minecraft — toggle from ADJUST (G), exit with the right outer pinky.
+// Plain keys only: no home-row mods, no combos. WASD under ring/middle/index.
+//             ESC     Q       W       E       T           1       2       3       4       5
+//             SHIFT   A       S       D       F           6       7       8       9       0
+//   CTRL      TAB     Z       X       C       /           F1      F2      F3      F5      F11     EXIT
+//                             RCLK    LCLK    SPACE       ___     ___     ___
+            bindings = <
+                &kp ESC     &kp Q       &kp W       &kp E       &kp T           &kp N1      &kp N2      &kp N3      &kp N4      &kp N5
+                &kp LSHFT   &kp A       &kp S       &kp D       &kp F           &kp N6      &kp N7      &kp N8      &kp N9      &kp N0
+    &kp LCTRL   &kp TAB     &kp Z       &kp X       &kp C       &kp FSLH        &kp F1      &kp F2      &kp F3      &kp F5      &kp F11     &tog GAME
+                                        &mkp RCLK   &mkp LCLK   &kp SPACE       &trans      &trans      &trans
+            >;
+        };
+
+        term_layer {
+            display-name = "TERM";
+// Terminal — hold TMUX (right outer pinky). Left hand: tmux. Right hand: Neovim (LazyVim).
+//             sesh    win←    win→    newwin  winlist     files   grep    explore buffers recent
+//             pane←   pane↓   pane↑   pane→   zoom        save    win←    win↓    win↑    win→
+//   ___       copy    paste   split|  split—  killpane    buf←    buf→    bufdel  lazygit replace ███
+//                             win1    win2    win3        ___     ___     ___
+            bindings = <
+                &tmx LS(T)  &tmx LC(H)  &tmx LC(L)  &tmx C      &tmx W          &ldr SPACE  &ldr FSLH   &ldr E      &ldr COMMA  &ldr2 F R
+                &tmx H      &tmx J      &tmx K      &tmx L      &tmx Z          &kp LC(S)   &kp LC(H)   &kp LC(J)   &kp LC(K)   &kp LC(L)
+    &trans      &tmx LBKT   &tmx RBKT   &tmx PRCNT  &tmx DQT    &tmx X          &kp LS(H)   &kp LS(L)   &ldr2 B D   &ldr2 G G   &ldr2 S R   &trans
+                                        &tmx N1     &tmx N2     &tmx N3         &trans      &trans      &trans
+            >;
+        };
+
+        adjust_layer {
+            display-name = "ADJUST";
+// Adjust — hold Tab + Bspc. Bluetooth profiles, output, Minecraft, bootloader per half.
+//             BT0     BT1     BT2     BT3     BT4         ___     ___     ___     ___     STUDIO
+//             BTCLR   OUT     ___     ___     GAME        ___     ___     ___     ___     ___
+//   BOOT      ___     ___     ___     ___     ___         ___     ___     ___     ___     ___     BOOT
+//                             ___     ███     ___         ███     ___     ___
+// BTCLR forgets the current profile's pairing. BOOT puts THAT half into the bootloader.
+            bindings = <
+                &bt BT_SEL 0 &bt BT_SEL 1 &bt BT_SEL 2 &bt BT_SEL 3 &bt BT_SEL 4    &trans      &trans      &trans      &trans      &studio_unlock
+                &bt BT_CLR  &out OUT_TOG &trans     &trans      &tog GAME       &trans      &trans      &trans      &trans      &trans
+    &bootloader &trans      &trans      &trans      &trans      &trans          &trans      &trans      &trans      &trans      &trans      &bootloader
+                                        &trans      &trans      &trans          &trans      &trans      &trans
             >;
         };
     };

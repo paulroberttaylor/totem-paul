@@ -105,4 +105,51 @@ parse_config:
     '&msc SCRL_RIGHT': Scroll →
     '&msc SCRL_UP': Scroll ↑
     '&msc SCRL_DOWN': Scroll ↓
+    '&tmux_term TERM 0': {t: TMUX, h: TERM}
+    '&tmx LS(T)': sesh
+    '&tmx LC(H)': win ←
+    '&tmx LC(L)': win →
+    '&tmx C': new win
+    '&tmx W': win list
+    '&tmx H': pane ←
+    '&tmx J': pane ↓
+    '&tmx K': pane ↑
+    '&tmx L': pane →
+    '&tmx Z': zoom
+    '&tmx LBKT': copy
+    '&tmx RBKT': paste
+    '&tmx PRCNT': split │
+    '&tmx DQT': split ─
+    '&tmx X': kill pane
+    '&tmx N1': win 1
+    '&tmx N2': win 2
+    '&tmx N3': win 3
+    '&ldr SPACE': files
+    '&ldr FSLH': grep
+    '&ldr E': explorer
+    '&ldr COMMA': buffers
+    '&ldr2 F R': recent
+    '&kp LC(S)': save
+    '&kp LC(H)': vim win ←
+    '&kp LC(J)': vim win ↓
+    '&kp LC(K)': vim win ↑
+    '&kp LC(L)': vim win →
+    '&kp LS(H)': buf ←
+    '&kp LS(L)': buf →
+    '&ldr2 B D': buf close
+    '&ldr2 G G': lazygit
+    '&ldr2 S R': replace
+    '&dictate': Dictate
+    '&kp LANG2': 英数
+    '&kp LANG1': かな
+    '&caps_word': Caps word
+    '&bt BT_SEL 0': BT 0
+    '&bt BT_SEL 1': BT 1
+    '&bt BT_SEL 2': BT 2
+    '&bt BT_SEL 3': BT 3
+    '&bt BT_SEL 4': BT 4
+    '&bt BT_CLR': BT clear
+    '&out OUT_TOG': USB/BT
+    '&bootloader': Boot
+    '&tog GAME': GAME
   mark_alternate_layer_activators: true

@@ -5,3 +5,6 @@ include:
     cmake-args: -DCONFIG_ZMK_STUDIO=y
   - board: seeeduino_xiao_ble
     shield: totem_right
+  # Flash this to a half to wipe its Bluetooth pairings and stored settings
+  - board: seeeduino_xiao_ble
+    shield: settings_reset
