@@ -32,7 +32,7 @@ layers:
   - ','
   - .
   - /
-  - TMUX
+  - {t: TMUX, h: TERM}
   - {t: ⌦, h: NUM}
   - {t: ⇥, h: NAV}
   - ␣
@@ -66,10 +66,10 @@ layers:
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
-  - {t: ▽, type: trans}
-  - {t: ▽, type: trans}
-  - {t: ▽, type: trans}
-  - {t: ▽, type: trans}
+  - Dictate
+  - 英数
+  - かな
+  - Caps word
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
@@ -195,6 +195,123 @@ layers:
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
+  GAME:
+  - Esc
+  - Q
+  - W
+  - E
+  - T
+  - '1'
+  - '2'
+  - '3'
+  - '4'
+  - '5'
+  - ⇧
+  - A
+  - S
+  - D
+  - F
+  - '6'
+  - '7'
+  - '8'
+  - '9'
+  - '0'
+  - ⌃
+  - ⇥
+  - Z
+  - X
+  - C
+  - /
+  - F1
+  - F2
+  - F3
+  - F5
+  - F11
+  - GAME
+  - Right click
+  - Left click
+  - ␣
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  TERM:
+  - sesh
+  - win ←
+  - win →
+  - new win
+  - win list
+  - files
+  - grep
+  - explorer
+  - buffers
+  - recent
+  - pane ←
+  - pane ↓
+  - pane ↑
+  - pane →
+  - zoom
+  - save
+  - vim win ←
+  - vim win ↓
+  - vim win ↑
+  - vim win →
+  - {t: ▽, type: trans}
+  - copy
+  - paste
+  - split │
+  - split ─
+  - kill pane
+  - buf ←
+  - buf →
+  - buf close
+  - lazygit
+  - replace
+  - {t: ▽, type: trans}
+  - win 1
+  - win 2
+  - win 3
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  ADJUST:
+  - BT 0
+  - BT 1
+  - BT 2
+  - BT 3
+  - BT 4
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - Studio unlock
+  - BT clear
+  - USB/BT
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - GAME
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - Boot
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
+  - Boot
+  - {t: ▽, type: trans}
+  - {type: held}
+  - {t: ▽, type: trans}
+  - {type: held}
+  - {t: ▽, type: trans}
+  - {t: ▽, type: trans}
 combos:
 - p: [2, 3]
   k: '~'
@@ -210,3 +327,4 @@ combos:
   l: [BASE]
 - p: [20, 31]
   k: {t: MOUSE, h: toggle}
+  l: [BASE, NAV, NUM, SYM, MOUSE]
