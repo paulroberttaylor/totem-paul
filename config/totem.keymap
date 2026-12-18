@@ -134,7 +134,7 @@
 
         num_layer {
             display-name = "NUM";
-// Numpad — hold DEL (left inner thumb), numbers on right hand
+// Numpad — hold DEL (left outer thumb, furthest from centre), numbers on right hand
 //             STUDIO  ___     ___     ___     ___         `       7       8       9       ~
 //   ___       GUI     ALT     CTL     SHIFT   ___         -       4       5       6       0       ___
 //             ___     ___     ___     ___     ___         /       1       2       3       .
@@ -165,7 +165,7 @@
 
         mouse_layer {
             display-name = "MOUSE";
-// Mouse — toggle via both inner thumbs, movement on n/e/i/o
+// Mouse — toggle via both outer pinkies (ESC + TMUX), movement on n/e/i/o
 //             ___     ___     ___     ___     ___         ___     ___     ___     ___     ___
 //   ___       ___     RCLK    MCLK    LCLK    ___         ___     MV←     MV↓     MV↑     MV→     ___
 //             ___     ___     ___     ___     ___         ___     SC_L    SC_DN   SC_UP   SC_R
