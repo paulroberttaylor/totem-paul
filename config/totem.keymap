@@ -103,7 +103,7 @@
         compatible = "zmk,keymap";
 
         base_layer {
-            label = "BASE";
+            display-name = "BASE";
 // Colemak DHm + home-row mods
 //             q       w       f       p       b           j       l       u       y       ;
 //   ESC       a/GUI   r/ALT   s/CTL   t/SFT   g           m       n/SFT   e/CTL   i/ALT   o/GUI   TMUX
@@ -118,7 +118,7 @@
         };
 
         nav_layer {
-            label = "NAV";
+            display-name = "NAV";
 // Navigation — hold TAB (left middle thumb), arrows on right home row
 //             ___     ___     ___     ___     ___         ___     HOME    PG_DN   PG_UP   END
 //   ___       GUI     ALT     CTL     SHIFT   ___         ___     LEFT    DOWN    UP      RIGHT   ___
@@ -133,14 +133,15 @@
         };
 
         num_layer {
-            label = "NUM";
+            display-name = "NUM";
 // Numpad — hold DEL (left inner thumb), numbers on right hand
-//             ___     ___     ___     ___     ___         `       7       8       9       ~
+//             STUDIO  ___     ___     ___     ___         `       7       8       9       ~
 //   ___       GUI     ALT     CTL     SHIFT   ___         -       4       5       6       0       ___
 //             ___     ___     ___     ___     ___         /       1       2       3       .
 //                             ███     ___     ___         =       +       ___
+// STUDIO = unlock ZMK Studio so it can change the keymap
             bindings = <
-                &trans      &trans      &trans      &trans      &trans          &kp GRAVE   &kp N7      &kp N8      &kp N9      &kp TILDE
+                &studio_unlock &trans   &trans      &trans      &trans          &kp GRAVE   &kp N7      &kp N8      &kp N9      &kp TILDE
                 &kp LALT    &kp LCTRL   &kp LGUI    &kp LSHFT   &trans          &kp MINUS   &kp N4      &kp N5      &kp N6      &kp N0
     &trans      &trans      &trans      &trans      &trans      &trans          &kp FSLH    &kp N1      &kp N2      &kp N3      &kp DOT     &trans
                                         &trans      &trans      &trans          &kp EQUAL   &kp PLUS    &trans
@@ -148,7 +149,7 @@
         };
 
         sym_layer {
-            label = "SYM";
+            display-name = "SYM";
 // Symbols — hold BSPC (right inner thumb)
 //             @       #       $       %       ^           &       *       +       <       >
 //   £        ~       |       `       '       "           !       {       }       -       =       ___
@@ -163,7 +164,7 @@
         };
 
         mouse_layer {
-            label = "MOUSE";
+            display-name = "MOUSE";
 // Mouse — toggle via both inner thumbs, movement on n/e/i/o
 //             ___     ___     ___     ___     ___         ___     ___     ___     ___     ___
 //   ___       ___     RCLK    MCLK    LCLK    ___         ___     MV←     MV↓     MV↑     MV→     ___
