@@ -1,0 +1,108 @@
+# keymap-drawer settings (https://github.com/caksoylar/keymap-drawer)
+# Used by .github/workflows/draw.yml to draw keymap-drawer/totem.svg from
+# config/totem.keymap on every push. To draw locally:
+#   uvx --from keymap-drawer keymap -c keymap_drawer.config.yaml parse -z config/totem.keymap > keymap-drawer/totem.yaml
+#   uvx --from keymap-drawer keymap -c keymap_drawer.config.yaml draw -d config/boards/shields/totem/totem.dtsi keymap-drawer/totem.yaml > keymap-drawer/totem.svg
+# zmk_keycode_map = keymap-drawer's defaults plus Mac symbols and arrows.
+parse_config:
+  zmk_keycode_map:
+    EXCLAMATION: '!'
+    EXCL: '!'
+    AT_SIGN: '@'
+    AT: '@'
+    HASH: '#'
+    POUND: '#'
+    DOLLAR: $
+    DLLR: $
+    PERCENT: '%'
+    PRCNT: '%'
+    CARET: ^
+    AMPERSAND: '&'
+    AMPS: '&'
+    ASTERISK: '*'
+    ASTRK: '*'
+    STAR: '*'
+    LEFT_PARENTHESIS: (
+    LPAR: (
+    RIGHT_PARENTHESIS: )
+    RPAR: )
+    EQUAL: '='
+    PLUS: +
+    MINUS: '-'
+    UNDERSCORE: _
+    UNDER: _
+    SLASH: /
+    FSLH: /
+    QUESTION: '?'
+    QMARK: '?'
+    BACKSLASH: \
+    BSLH: \
+    PIPE: '|'
+    NON_US_BACKSLASH: \
+    PIPE2: '|'
+    NON_US_BSLH: '|'
+    SEMICOLON: ;
+    SEMI: ;
+    COLON: ':'
+    SINGLE_QUOTE: ''''
+    SQT: ''''
+    APOSTROPHE: ''''
+    APOS: ''''
+    DOUBLE_QUOTES: '"'
+    DQT: '"'
+    COMMA: ','
+    LESS_THAN: <
+    LT: <
+    PERIOD: .
+    DOT: .
+    GREATER_THAN: '>'
+    GT: '>'
+    LEFT_BRACKET: '['
+    LBKT: '['
+    LEFT_BRACE: '{'
+    LBRC: '{'
+    RIGHT_BRACKET: ']'
+    RBKT: ']'
+    RIGHT_BRACE: '}'
+    RBRC: '}'
+    GRAVE: '`'
+    TILDE: '~'
+    NON_US_HASH: '#'
+    NUHS: '#'
+    TILDE2: '~'
+    LALT: ⌥
+    RALT: ⌥
+    LCTRL: ⌃
+    RCTRL: ⌃
+    LGUI: ⌘
+    RGUI: ⌘
+    LSHFT: ⇧
+    RSHFT: ⇧
+    SPACE: ␣
+    BSPC: ⌫
+    DEL: ⌦
+    RET: ⏎
+    TAB: ⇥
+    ESC: Esc
+    PG_UP: PgUp
+    PG_DN: PgDn
+    LEFT: ←
+    RIGHT: →
+    UP: ↑
+    DOWN: ↓
+  raw_binding_map:
+    '&tmux_prefix': TMUX
+    '&pound': £
+    '&studio_unlock': Studio unlock
+    '&mkp LCLK': Left click
+    '&mkp RCLK': Right click
+    '&mkp MCLK': Middle click
+    '&mmv MOVE_LEFT': Mouse ←
+    '&mmv MOVE_RIGHT': Mouse →
+    '&mmv MOVE_UP': Mouse ↑
+    '&mmv MOVE_DOWN': Mouse ↓
+    '&msc SCRL_LEFT': Scroll ←
+    '&msc SCRL_RIGHT': Scroll →
+    '&msc SCRL_UP': Scroll ↑
+    '&msc SCRL_DOWN': Scroll ↓
+  mark_alternate_layer_activators: true

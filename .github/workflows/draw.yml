@@ -1,0 +1,28 @@
+# Redraws keymap-drawer/totem.svg (a picture of every layer) whenever the
+# keymap, the Totem layout or the drawing settings change, and commits it.
+name: Draw keymap
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "config/*.keymap"
+      - "config/boards/shields/totem/totem.dtsi"
+      - "keymap_drawer.config.yaml"
+      - ".github/workflows/draw.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  draw:
+    uses: caksoylar/keymap-drawer/.github/workflows/draw-zmk.yml@v0.23.0
+    with:
+      keymap_patterns: "config/*.keymap"
+      config_path: "keymap_drawer.config.yaml"
+      output_folder: "keymap-drawer"
+      # The keymap only uses ZMK's built-in behaviours, so no west modules are needed
+      west_config_path: ""
+      draw_args: "totem:'-d config/boards/shields/totem/totem.dtsi'"
+      commit_message: "keymap-drawer render"
+      fail_on_error: true
