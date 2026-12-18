@@ -35,3 +35,21 @@ Download `.uf2` files from the Actions tab > latest run > Artifacts.
 - Bluetooth with increased TX power
 - Home-row mods (tap-preferred, 170ms tapping term)
 - ESC combo (Q+W)
+
+## Tools (`tools/`)
+
+A Rust workspace with shared crates and the `totem` command-line tool. Build it with `cargo build --release --manifest-path tools/Cargo.toml`; the binary is `tools/target/release/totem`.
+
+| Command | What it does |
+|---|---|
+| `totem status` | Keyboard on USB, flashing drive, Studio port, battery levels, latest GitHub build vs your local copy |
+| `totem keymap show [--layer NAME]` | Draws each layer in the terminal with tap and hold labels, and lists the combos |
+| `totem firmware fetch` | Downloads the latest successful build into `firmware/<branch>-<sha>/` |
+| `totem halves register left\|right` | Remembers which USB serial is which half (stored in `~/.config/totem/`, never in the repo) |
+| `totem flash left\|right` | Checks the file is nRF52840 firmware, waits for the flashing drive, refuses the wrong half, flashes |
+| `totem check minecraft [--instance NAME]` | Checks every Minecraft key binding can be pressed cleanly on the GAME layer (or BASE until GAME exists) |
+| `totem diff` / `totem pull [--dry-run]` | Reads the live keymap over ZMK Studio, compares it with `config/totem.keymap`, and writes Studio changes back |
+
+Crates: `zmk-keymap` (read and write `.keymap`), `zmk-layout` (physical layout), `uf2-flash` (flashing drive and UF2 checks), `zmk-ble` (battery over Bluetooth), `zmk-studio` (ZMK Studio protocol over USB).
+
+Bluetooth from WezTerm or Terminal.app doesn't work: those apps don't declare Bluetooth use, so macOS blocks it without asking. Run `totem status` from iTerm or Ghostty, or use the ZMK Battery Bar app.
