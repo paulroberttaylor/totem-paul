@@ -50,6 +50,8 @@ A Rust workspace with shared crates and the `totem` command-line tool. Build it 
 | `totem check minecraft [--instance NAME]` | Checks every Minecraft key binding can be pressed cleanly on the GAME layer (or BASE until GAME exists) |
 | `totem diff` / `totem pull [--dry-run]` | Reads the live keymap over ZMK Studio, compares it with `config/totem.keymap`, and writes Studio changes back |
 
+The typing trainer has been ported to Rust as `tools/target/release/totem-trainer` (run it from the repo). It draws the keyboard from `config/totem.keymap`, so the picture always matches the firmware, and its Layers screen is a reference card for every layer. The original Go version in `trainer/` stays until the Rust one has been tried for real.
+
 Crates: `zmk-keymap` (read and write `.keymap`), `zmk-layout` (physical layout), `uf2-flash` (flashing drive and UF2 checks), `zmk-ble` (battery over Bluetooth), `zmk-studio` (ZMK Studio protocol over USB).
 
 Bluetooth from WezTerm or Terminal.app doesn't work: those apps don't declare Bluetooth use, so macOS blocks it without asking. Run `totem status` from iTerm or Ghostty, or use the ZMK Battery Bar app.
