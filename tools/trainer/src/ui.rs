@@ -235,7 +235,7 @@ pub fn next_key_info(km: &Keymap, typing: &Typing) -> NextKey {
         && km.layers[0]
             .bindings
             .get(loc.pos)
-            .and_then(keyinfo::binding_char)
+            .and_then(|b| keyinfo::binding_char(km, b))
             .map(|x| x.to_ascii_lowercase())
             != Some(c.to_ascii_lowercase());
     if combo_only {
@@ -648,24 +648,38 @@ fn render_layers(app: &App, f: &mut Frame, area: Rect) {
         tabs.push(Span::raw(" "));
     }
 
-    let reach = if cur == 0 {
-        "Always active".to_string()
-    } else {
-        match keyinfo::hold_key_for_layer(km, cur) {
-            Some(p) => format!(
-                "Hold {} on BASE ({})",
-                binding_label(&km.layers[0].bindings[p], km).tap,
-                describe_position(&geom, p)
-            ),
-            None => "Not reached by a hold key (toggle / combo)".to_string(),
-        }
+    let reach_info = keyinfo::reach(km, cur);
+    let reach = match &reach_info {
+        keyinfo::Reach::Always => "Always active".to_string(),
+        keyinfo::Reach::Hold(p) => format!(
+            "Hold {} on BASE ({})",
+            binding_label(&km.layers[0].bindings[*p], km).tap,
+            describe_position(&geom, *p)
+        ),
+        keyinfo::Reach::Chord(ps) => format!(
+            "Hold {} together on BASE ({}): a conditional layer",
+            ps.iter()
+                .map(|p| binding_label(&km.layers[0].bindings[*p], km).tap)
+                .collect::<Vec<_>>()
+                .join(" + "),
+            ps.iter()
+                .map(|p| describe_position(&geom, *p))
+                .collect::<Vec<_>>()
+                .join(" and ")
+        ),
+        keyinfo::Reach::Other => "Not reached by a hold key (toggle / combo)".to_string(),
     };
 
     let mut marks = Marks::default();
-    if cur != 0
-        && let Some(p) = keyinfo::hold_key_for_layer(km, cur)
-    {
-        marks.hold.push((p, layer_name(km, cur)));
+    match &reach_info {
+        keyinfo::Reach::Hold(p) => marks.hold.push((*p, layer_name(km, cur))),
+        keyinfo::Reach::Chord(ps) => {
+            for p in ps {
+                let held = keyinfo::hold_layer_name(km, *p).unwrap_or_else(|| layer_name(km, cur));
+                marks.hold.push((*p, held));
+            }
+        }
+        _ => {}
     }
 
     let mut head: Vec<Line<'static>> = vec![

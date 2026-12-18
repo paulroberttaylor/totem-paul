@@ -62,11 +62,24 @@ fn render_layers(km: &zmk_keymap::Keymap, only: Option<&str>) {
         }
         let mut marks = picture::Marks::default();
         let mut head = format!("== {name} (layer {i}) ==");
-        if i > 0
-            && let Some(p) = totem_trainer::keyinfo::hold_key_for_layer(km, i)
-        {
-            marks.hold.push((p, name.clone()));
-            head.push_str(&format!(" hold position {p} on BASE"));
+        match totem_trainer::keyinfo::reach(km, i) {
+            totem_trainer::keyinfo::Reach::Hold(p) => {
+                marks.hold.push((p, name.clone()));
+                head.push_str(&format!(" hold position {p} on BASE"));
+            }
+            totem_trainer::keyinfo::Reach::Chord(ps) => {
+                for p in &ps {
+                    let held = totem_trainer::keyinfo::hold_layer_name(km, *p)
+                        .unwrap_or_else(|| name.clone());
+                    marks.hold.push((*p, held));
+                }
+                let list: Vec<String> = ps.iter().map(|p| p.to_string()).collect();
+                head.push_str(&format!(
+                    " hold positions {} together on BASE (conditional layer)",
+                    list.join(" + ")
+                ));
+            }
+            _ => {}
         }
         let _ = layer;
         println!("{head}");

@@ -352,13 +352,15 @@ fn layers_screen_switching() {
     assert_eq!(a.layers.layer, 2);
     a.handle(Input::Char('5'), now);
     assert_eq!(a.layers.layer, 4);
+    a.handle(Input::Char('8'), now);
+    assert_eq!(a.layers.layer, 7);
     a.handle(Input::Right, now); // wraps
     assert_eq!(a.layers.layer, 0);
     a.handle(Input::Left, now);
-    assert_eq!(a.layers.layer, 4);
+    assert_eq!(a.layers.layer, 7);
     a.handle(Input::Char('9'), now); // out of range: ignored
     a.handle(Input::Char('0'), now);
-    assert_eq!(a.layers.layer, 4);
+    assert_eq!(a.layers.layer, 7);
     a.handle(Input::Char('1'), now);
     assert_eq!(a.layers.layer, 0);
     a.handle(Input::Esc, now);
@@ -659,6 +661,23 @@ fn results_screen_renders() {
     ] {
         assert!(text.contains(want), "missing {want:?} in\n{text}");
     }
+}
+
+#[test]
+fn layers_screen_term_and_adjust_reach() {
+    let d = tempfile::tempdir().unwrap();
+    let mut a = app(&d);
+    a.screen = Screen::Layers;
+    let now = Instant::now();
+    a.handle(Input::Char('7'), now);
+    let term = ui::render_to_string(&a, 100, 36, now);
+    assert!(term.contains("[7 TERM]"), "{term}");
+    assert!(term.contains("Hold TMUX on BASE"), "{term}");
+    assert!(term.contains("zoom") && term.contains("␣"), "{term}");
+    a.handle(Input::Char('8'), now);
+    let adj = ui::render_to_string(&a, 100, 36, now);
+    assert!(adj.contains("Hold Tab + Bspc together on BASE"), "{adj}");
+    assert!(adj.contains("BT 0") && adj.contains("Boot"), "{adj}");
 }
 
 #[test]

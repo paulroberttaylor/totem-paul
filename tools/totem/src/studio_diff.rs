@@ -44,16 +44,36 @@ const DISPLAY_TO_ZMK: &[(&str, &str)] = &[
     ("Key Toggle", "kt"),
 ];
 
-/// ZMK behaviour name for a Studio display name (macros matched by label), if known.
+/// ZMK behaviour name for a Studio display name (custom hold-taps and macros matched by
+/// `display-name`, then by label), if known.
 pub fn zmk_behavior(display: &str, km: &Keymap) -> Option<String> {
     let n = norm(display);
     if let Some((_, z)) = DISPLAY_TO_ZMK.iter().find(|(d, _)| norm(d) == n) {
         return Some((*z).to_string());
     }
-    km.macros
+    let named = |d: &Option<String>| d.as_deref().is_some_and(|d| norm(d) == n);
+    km.hold_taps
         .iter()
-        .find(|m| norm(&m.label) == n)
-        .map(|m| m.label.clone())
+        .find(|h| named(&h.display_name))
+        .map(|h| h.label.clone())
+        .or_else(|| {
+            km.macros
+                .iter()
+                .find(|m| named(&m.display_name))
+                .map(|m| m.label.clone())
+        })
+        .or_else(|| {
+            km.hold_taps
+                .iter()
+                .find(|h| norm(&h.label) == n)
+                .map(|h| h.label.clone())
+        })
+        .or_else(|| {
+            km.macros
+                .iter()
+                .find(|m| norm(&m.label) == n)
+                .map(|m| m.label.clone())
+        })
 }
 
 /// A binding as seen on the keyboard.
@@ -126,7 +146,7 @@ pub fn decode_live(
         })
     };
     match z.as_str() {
-        "trans" | "none" | "studio_unlock" | "bootloader" | "sys_reset" => mk(vec![]),
+        "trans" | "none" | "studio_unlock" | "bootloader" | "sys_reset" | "caps_word" => mk(vec![]),
         "kp" => key(b.param1).map_or_else(opaque, |k| mk(vec![k])),
         "mt" => match (key(b.param1), key(b.param2)) {
             (Some(h), Some(t)) => mk(vec![h, t]),
@@ -138,9 +158,27 @@ pub fn decode_live(
         },
         "tog" | "mo" | "to" => layer(b.param1).map_or_else(opaque, |l| mk(vec![l])),
         "mkp" => mouse_button(b.param1).map_or_else(opaque, |m| mk(vec![m.to_string()])),
-        // mmv/msc (packed values), bt, out, ...: not decoded.
-        name if km.macros.iter().any(|m| m.label == name) => mk(vec![]),
-        _ => opaque(),
+        // mmv/msc (packed values), bt, out, parameterised macros, ...: not decoded.
+        name if km.hold_tap(name).is_some() => {
+            let ht = km.hold_tap(name).expect("checked");
+            let half = |behavior: &str, v: u32| match behavior {
+                "kp" => key(v),
+                "mo" | "tog" | "to" => layer(v),
+                // Zero-parameter tap behaviour (a macro): the value is ignored.
+                _ => Some(v.to_string()),
+            };
+            match (
+                half(&ht.hold_behavior, b.param1),
+                half(&ht.tap_behavior, b.param2),
+            ) {
+                (Some(h), Some(t)) => mk(vec![h, t]),
+                _ => opaque(),
+            }
+        }
+        name => match km.macros.iter().find(|m| m.label == name) {
+            Some(m) if m.binding_cells == 0 => mk(vec![]),
+            _ => opaque(),
+        },
     }
 }
 
@@ -288,6 +326,17 @@ mod tests {
             (10, "Tmux Prefix"),
             (11, "Pound"),
             (12, "Mystery Thing"),
+            (14, "Home Row Mod (left)"),
+            (15, "Home Row Mod (right)"),
+            (16, "TMUX / TERM"),
+            (17, "tmux"),
+            (18, "Leader"),
+            (19, "Leader x2"),
+            (20, "Dictation"),
+            (21, "Caps Word"),
+            (22, "Bluetooth"),
+            (23, "Output Selection"),
+            (24, "Bootloader"),
         ]
         .into_iter()
         .map(|(i, n)| (i, n.to_string()))
@@ -346,6 +395,17 @@ mod tests {
             ("studio_unlock", _) => bb(9, 0, 0),
             ("tmux_prefix", _) => bb(10, 0, 0),
             ("pound", _) => bb(11, 0, 0),
+            ("hml", [h, t]) => bb(14, usage(h), usage(t)),
+            ("hmr", [h, t]) => bb(15, usage(h), usage(t)),
+            ("tmux_term", [l, _]) => bb(16, km.resolve_layer(l).unwrap() as u32, 0),
+            ("tmx", _) => bb(17, 0, 0),
+            ("ldr", _) => bb(18, 0, 0),
+            ("ldr2", _) => bb(19, 0, 0),
+            ("dictate", _) => bb(20, 0, 0),
+            ("caps_word", _) => bb(21, 0, 0),
+            ("bt", _) => bb(22, 0, 0),
+            ("out", _) => bb(23, 0, 0),
+            ("bootloader", _) => bb(24, 0, 0),
             other => panic!("unexpected {other:?}"),
         }
     }
@@ -384,16 +444,17 @@ mod tests {
     fn detects_changed_key_and_hold() {
         let km = load_keymap(&test_repo()).unwrap();
         let mut live = mirror_fixed(&km);
-        // BASE pos 0: Q -> X ; pos 10: &mt LALT A -> &mt LCTRL A
+        // BASE pos 0: Q -> X ; pos 10: &hml LALT A -> &hml LCTRL A
         live.layers[0].bindings[0] = bb(1, usage("X"), 0);
-        live.layers[0].bindings[10] = bb(2, usage("LCTRL"), usage("A"));
+        live.layers[0].bindings[10] = bb(14, usage("LCTRL"), usage("A"));
         let c = compare(&live, &names_with_msc(), &km);
         assert!(c.has_differences());
         let base = &c.layers[0];
         assert_eq!(base.changes.len(), 2);
         assert_eq!(base.changes[0].file.to_zmk(), "&kp Q");
         assert_eq!(base.changes[0].keyboard.to_zmk(), "&kp X");
-        assert_eq!(base.changes[1].keyboard.to_zmk(), "&mt LCTRL A");
+        assert_eq!(base.changes[1].file.to_zmk(), "&hml LALT A");
+        assert_eq!(base.changes[1].keyboard.to_zmk(), "&hml LCTRL A");
         assert_eq!(base.merged[0].to_zmk(), "&kp X");
         assert_eq!(base.merged[1].to_zmk(), "&kp W");
         assert!(c.layers[1].changes.is_empty());
@@ -405,7 +466,7 @@ mod tests {
         let mut live = mirror_fixed(&km);
         // The file spells it &kp RET; keyboard decodes to RET as well, but also test LCTL alias
         let f = Binding::parse("&kp LCTL").unwrap();
-        let l = decode_live(&bb(1, usage("LCTRL"), 0), &names(), &km, 5);
+        let l = decode_live(&bb(1, usage("LCTRL"), 0), &names(), &km, 8);
         assert_eq!(compare_binding(&f, &l, &km), PosResult::Same);
         live.layers[0].bindings[0] = bb(1, usage("Q"), 0);
         assert!(!compare(&live, &names_with_msc(), &km).has_differences());
@@ -414,13 +475,18 @@ mod tests {
     #[test]
     fn layer_params_use_define_names() {
         let km = load_keymap(&test_repo()).unwrap();
-        let l = decode_live(&bb(3, 2, usage("DEL")), &names(), &km, 5);
+        let l = decode_live(&bb(3, 2, usage("DEL")), &names(), &km, 8);
         assert_eq!(l, Live::Decoded(Binding::parse("&lt NUM DEL").unwrap()));
-        let t = decode_live(&bb(6, 4, 0), &names(), &km, 5);
+        let t = decode_live(&bb(6, 4, 0), &names(), &km, 8);
         assert_eq!(t, Live::Decoded(Binding::parse("&tog MOUSE").unwrap()));
+        let tt = decode_live(&bb(16, 6, 0), &names(), &km, 8);
+        assert_eq!(
+            tt,
+            Live::Decoded(Binding::parse("&tmux_term TERM 0").unwrap())
+        );
         // out-of-range layer cannot be decoded
         assert!(matches!(
-            decode_live(&bb(6, 9, 0), &names(), &km, 5),
+            decode_live(&bb(6, 9, 0), &names(), &km, 8),
             Live::Opaque { .. }
         ));
     }
@@ -429,15 +495,31 @@ mod tests {
     fn macros_and_unknowns() {
         let km = load_keymap(&test_repo()).unwrap();
         assert_eq!(
-            decode_live(&bb(10, 0, 0), &names(), &km, 5),
+            decode_live(&bb(10, 0, 0), &names(), &km, 8),
             Live::Decoded(Binding::parse("&tmux_prefix").unwrap())
         );
+        // Parameterised macros are recognised but their parameters are not decoded.
+        assert_eq!(
+            decode_live(&bb(17, 0, 0), &names(), &km, 8),
+            Live::Opaque {
+                behavior: Some("tmx".into())
+            }
+        );
+        let file_tmx = Binding::parse("&tmx Z").unwrap();
+        assert_eq!(
+            compare_binding(
+                &file_tmx,
+                &decode_live(&bb(17, 0, 0), &names(), &km, 8),
+                &km
+            ),
+            PosResult::NotCompared
+        );
         assert!(matches!(
-            decode_live(&bb(12, 0, 0), &names(), &km, 5),
+            decode_live(&bb(12, 0, 0), &names(), &km, 8),
             Live::Unknown(_)
         ));
         assert!(matches!(
-            decode_live(&bb(99, 0, 0), &names(), &km, 5),
+            decode_live(&bb(99, 0, 0), &names(), &km, 8),
             Live::Unknown(_)
         ));
         // unknown behaviour at a position blocks pull
@@ -454,7 +536,7 @@ mod tests {
     fn opaque_with_other_behaviour_is_unknown_but_same_behaviour_is_not_compared() {
         let km = load_keymap(&test_repo()).unwrap();
         let file_mmv = Binding::parse("&mmv MOVE_LEFT").unwrap();
-        let live = decode_live(&bb(8, 0xFFFF, 0), &names(), &km, 5);
+        let live = decode_live(&bb(8, 0xFFFF, 0), &names(), &km, 8);
         assert_eq!(
             compare_binding(&file_mmv, &live, &km),
             PosResult::NotCompared
@@ -490,5 +572,26 @@ mod tests {
             Some("tmux_prefix")
         );
         assert_eq!(zmk_behavior("Nope", &km), None);
+        for (display, want) in [
+            ("Home Row Mod (left)", "hml"),
+            ("Home Row Mod (right)", "hmr"),
+            ("TMUX / TERM", "tmux_term"),
+            ("tmux", "tmx"),
+            ("Leader", "ldr"),
+            ("Leader x2", "ldr2"),
+            ("Dictation", "dictate"),
+            ("Pound", "pound"),
+            ("Caps Word", "caps_word"),
+            ("Bluetooth", "bt"),
+            ("Output Selection", "out"),
+            ("Bootloader", "bootloader"),
+            ("Toggle Layer", "tog"),
+        ] {
+            assert_eq!(
+                zmk_behavior(display, &km).as_deref(),
+                Some(want),
+                "{display}"
+            );
+        }
     }
 }

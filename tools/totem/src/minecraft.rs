@@ -193,18 +193,32 @@ enum Kind {
     HoldOf,
 }
 
-fn matches_target(b: &Binding, t: &Target) -> Option<Kind> {
+fn matches_target(km: &Keymap, b: &Binding, t: &Target) -> Option<Kind> {
     match t {
         Target::Mouse(m) => (b.behavior == "mkp" && b.params.len() == 1)
             .then(|| canon_mouse_button(&b.params[0]) == *m)
             .filter(|x| *x)
             .map(|_| Kind::Plain),
-        Target::Key(want) => match (b.behavior.as_str(), b.params.as_slice()) {
-            ("kp", [k]) if canon_keycode(k) == *want => Some(Kind::Plain),
-            ("mt" | "lt", [_, tap]) if canon_keycode(tap) == *want => Some(Kind::TapOf),
-            ("mt", [hold, _]) if canon_keycode(hold) == *want => Some(Kind::HoldOf),
-            _ => None,
-        },
+        Target::Key(want) => {
+            if let ("kp", [k]) = (b.behavior.as_str(), b.params.as_slice()) {
+                return (canon_keycode(k) == *want).then_some(Kind::Plain);
+            }
+            // Hold-taps: built-in `mt`/`lt` and custom ones such as `hml`/`hmr`.
+            if !km.is_hold_tap(b) {
+                return None;
+            }
+            if km
+                .tap_of(b)
+                .and_then(|a| a.key().map(canon_keycode))
+                .is_some_and(|k| k == *want)
+            {
+                return Some(Kind::TapOf);
+            }
+            km.hold_of(b)
+                .and_then(|a| a.key().map(canon_keycode))
+                .is_some_and(|k| k == *want)
+                .then_some(Kind::HoldOf)
+        }
     }
 }
 
@@ -213,7 +227,7 @@ fn find_on_layer(km: &Keymap, layer: usize, t: &Target) -> Vec<(usize, Kind)> {
     (0..n)
         .filter_map(|p| {
             let b = effective(km, layer, p)?;
-            matches_target(b, t).map(|k| (p, k))
+            matches_target(km, b, t).map(|k| (p, k))
         })
         .collect()
 }
@@ -604,6 +618,54 @@ key_key.debug.reloadChunk:key.keyboard.a
         assert_eq!(status(&rows, "smoothCamera"), Status::Unbound);
         assert!(!rows.iter().any(|r| r.action.starts_with("debug.")));
         assert!(!core_failures(&rows).is_empty());
+    }
+
+    #[test]
+    fn real_game_layer_passes_via_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let opts = dir.path().join("options.txt");
+        std::fs::write(&opts, VANILLA).unwrap();
+        let km = load_keymap(&test_repo()).unwrap();
+        let game = km.layer_index("GAME").expect("keymap has a GAME layer");
+        let rows = rows_for(&km, game);
+        for r in rows.iter().filter(|r| r.core) {
+            assert_eq!(r.status, Status::Ok, "{} -> {}", r.action, r.whence);
+        }
+        assert!(core_failures(&rows).is_empty());
+        let code = run(
+            &test_repo(),
+            &Args {
+                options: Some(opts),
+                instance: None,
+                list: false,
+                layer: Some("GAME".into()),
+                json: false,
+            },
+        )
+        .unwrap();
+        assert_eq!(code, 0);
+    }
+
+    #[test]
+    fn real_base_home_row_keys_are_hold_taps() {
+        let km = load_keymap(&test_repo()).unwrap();
+        let rows = rows_for(&km, 0);
+        // A / S / E are taps of &hml / &hmr; Shift and Ctrl exist only as holds.
+        for action in ["left", "back", "inventory", "sneak", "sprint"] {
+            assert_eq!(status(&rows, action), Status::HoldTap, "{action}");
+        }
+        let left = rows.iter().find(|r| r.action == "left").unwrap();
+        assert!(
+            left.whence.contains("tap of &hml LALT A"),
+            "{}",
+            left.whence
+        );
+        let sneak = rows.iter().find(|r| r.action == "sneak").unwrap();
+        assert!(
+            sneak.whence.contains("hold of &hml LSHFT T"),
+            "{}",
+            sneak.whence
+        );
     }
 
     #[test]

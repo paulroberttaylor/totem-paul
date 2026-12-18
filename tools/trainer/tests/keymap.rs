@@ -4,17 +4,23 @@ mod common;
 
 use common::keymap;
 use totem_trainer::keyinfo::{
-    binding_char, code_char, combo_for_char, hold_key_for_layer, layer_name, locate,
-    position_on_layer, shift_hold_keys, typeable_on_layer,
+    Reach, binding_char, code_char, combo_for_char, hold_key_for_layer, layer_name, locate,
+    position_on_layer, reach, shift_hold_keys, typeable_on_layer,
 };
 use totem_trainer::layout::{describe_position, totem_layout};
+use zmk_keymap::Action;
 
 #[test]
-fn five_layers_with_display_names() {
+fn eight_layers_with_display_names() {
     let km = keymap();
-    assert_eq!(km.layers.len(), 5);
-    let names: Vec<String> = (0..5).map(|i| layer_name(&km, i)).collect();
-    assert_eq!(names, ["BASE", "NAV", "NUM", "SYM", "MOUSE"]);
+    assert_eq!(km.layers.len(), 8);
+    let names: Vec<String> = (0..8).map(|i| layer_name(&km, i)).collect();
+    assert_eq!(
+        names,
+        [
+            "BASE", "NAV", "NUM", "SYM", "MOUSE", "GAME", "TERM", "ADJUST"
+        ]
+    );
 }
 
 #[test]
@@ -34,9 +40,10 @@ fn base_layer_keys() {
         (0, "kp", "Q", None, Some('q')),
         (4, "kp", "B", None, Some('b')),
         (9, "kp", "SEMI", None, Some(';')),
-        (10, "mt", "A", Some("LALT"), Some('a')),
-        (12, "mt", "S", Some("LGUI"), Some('s')),
-        (13, "mt", "T", Some("LSHFT"), Some('t')),
+        (10, "hml", "A", Some("LALT"), Some('a')),
+        (12, "hml", "S", Some("LGUI"), Some('s')),
+        (13, "hml", "T", Some("LSHFT"), Some('t')),
+        (16, "hmr", "N", Some("RSHFT"), Some('n')),
         (20, "kp", "ESC", None, None),
         (24, "kp", "D", None, Some('d')),
         (27, "kp", "H", None, Some('h')),
@@ -46,9 +53,14 @@ fn base_layer_keys() {
     for &(pos, behavior, tap, hold, ch) in cases {
         let b = &base.bindings[pos];
         assert_eq!(b.behavior, behavior, "pos {pos}");
-        assert_eq!(b.tap(), Some(tap), "pos {pos}");
-        assert_eq!(b.hold(), hold, "pos {pos}");
-        assert_eq!(binding_char(b), ch, "pos {pos}");
+        let t = km.tap_of(b).and_then(|a| a.key().map(str::to_string));
+        assert_eq!(t.as_deref(), Some(tap), "pos {pos}");
+        let h = match km.hold_of(b) {
+            Some(Action::Layer(l)) => Some(l),
+            other => other.and_then(|a| a.key().map(str::to_string)),
+        };
+        assert_eq!(h.as_deref(), hold, "pos {pos}");
+        assert_eq!(binding_char(&km, b), ch, "pos {pos}");
     }
 }
 
@@ -56,8 +68,8 @@ fn base_layer_keys() {
 fn num_layer_numbers() {
     let km = keymap();
     let num = &km.layers[2];
-    assert_eq!(binding_char(&num.bindings[6]), Some('7'));
-    assert_eq!(binding_char(&num.bindings[19]), Some('0'));
+    assert_eq!(binding_char(&km, &num.bindings[6]), Some('7'));
+    assert_eq!(binding_char(&km, &num.bindings[19]), Some('0'));
     let digits = typeable_on_layer(&km, 2)
         .values()
         .filter(|c| c.is_ascii_digit())
@@ -69,8 +81,8 @@ fn num_layer_numbers() {
 fn sym_layer_symbols() {
     let km = keymap();
     let sym = &km.layers[3];
-    assert_eq!(binding_char(&sym.bindings[0]), Some('@'));
-    assert_eq!(binding_char(&sym.bindings[3]), Some('%'));
+    assert_eq!(binding_char(&km, &sym.bindings[0]), Some('@'));
+    assert_eq!(binding_char(&km, &sym.bindings[3]), Some('%'));
 }
 
 #[test]
@@ -86,7 +98,7 @@ fn combos() {
     ];
     for (c, (name, out)) in km.combos.iter().zip(want) {
         assert_eq!(c.name, name);
-        assert_eq!(binding_char(&c.binding), out, "{name}");
+        assert_eq!(binding_char(&km, &c.binding), out, "{name}");
     }
     assert_eq!(combo_for_char(&km, '~').unwrap().key_positions, [2, 3]);
     assert!(combo_for_char(&km, 'a').is_none());
@@ -144,7 +156,30 @@ fn hold_keys_for_layers() {
     assert_eq!(hold_key_for_layer(&km, 2), Some(32)); // DEL/NUM
     assert_eq!(hold_key_for_layer(&km, 3), Some(35)); // BSPC/SYM
     assert_eq!(hold_key_for_layer(&km, 4), None); // MOUSE is a combo toggle
+    assert_eq!(hold_key_for_layer(&km, 5), None); // GAME is toggled from ADJUST
+    assert_eq!(hold_key_for_layer(&km, 6), Some(31)); // TMUX/TERM (custom hold-tap)
+    assert_eq!(hold_key_for_layer(&km, 7), None); // ADJUST is a conditional layer
     assert_eq!(hold_key_for_layer(&km, 0), None);
+}
+
+#[test]
+fn reaching_layers() {
+    let km = keymap();
+    assert_eq!(reach(&km, 0), Reach::Always);
+    assert_eq!(reach(&km, 1), Reach::Hold(33));
+    assert_eq!(reach(&km, 6), Reach::Hold(31));
+    // ADJUST: hold NAV (Tab, 33) and SYM (Bspc, 35) together.
+    assert_eq!(reach(&km, 7), Reach::Chord(vec![33, 35]));
+    assert_eq!(reach(&km, 4), Reach::Other);
+    assert_eq!(reach(&km, 5), Reach::Other);
+}
+
+#[test]
+fn tmux_key_taps_the_prefix_macro() {
+    let km = keymap();
+    let b = &km.layers[0].bindings[31];
+    assert_eq!(km.tap_of(b), Some(Action::Behavior("tmux_prefix".into())));
+    assert_eq!(binding_char(&km, b), None);
 }
 
 #[test]

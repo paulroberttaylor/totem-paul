@@ -1,7 +1,7 @@
 //! Short key-cap labels for bindings: a tap label and an optional hold label.
 
 use crate::keyinfo::layer_name;
-use zmk_keymap::{Binding, Keymap, keycode_char};
+use zmk_keymap::{Action, Binding, Keymap, behavior_label, keycode_char};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KeyLabel {
@@ -65,6 +65,8 @@ pub fn key_label(code: &str) -> String {
         "LEFT" | "LEFT_ARROW" => "←",
         "RIGHT" | "RIGHT_ARROW" => "→",
         "CAPS" | "CAPSLOCK" => "Caps",
+        "LANG1" => "かな",
+        "LANG2" => "英数",
         _ => "",
     };
     if !named.is_empty() {
@@ -107,7 +109,32 @@ fn layer_param(km: &Keymap, param: &str) -> String {
     }
 }
 
+fn action_label(a: &Action, km: &Keymap) -> String {
+    match a {
+        Action::Key(k) | Action::Modifier(k) => key_label(k),
+        Action::Layer(l) => layer_param(km, l),
+        Action::Behavior(n) => {
+            binding_label(
+                &Binding {
+                    behavior: n.clone(),
+                    params: vec![],
+                },
+                km,
+            )
+            .tap
+        }
+    }
+}
+
 pub fn binding_label(b: &Binding, km: &Keymap) -> KeyLabel {
+    if km.hold_tap(&b.behavior).is_some()
+        && let (Some(tap), Some(hold)) = (km.tap_of(b), km.hold_of(b))
+    {
+        return kl(action_label(&tap, km), action_label(&hold, km));
+    }
+    if let Some(text) = behavior_label(b) {
+        return kl(text, "");
+    }
     match (b.behavior.as_str(), b.params.as_slice()) {
         ("trans", _) => kl("▽", ""),
         ("none", _) => kl("∅", ""),
@@ -118,7 +145,7 @@ pub fn binding_label(b: &Binding, km: &Keymap) -> KeyLabel {
         ("mmv", [d]) => kl(direction_label(d, "Ms"), ""),
         ("msc", [d]) => kl(direction_label(d, "Sc"), ""),
         ("studio_unlock", _) => kl("Unlk", ""),
-        ("tog", [l]) => kl("tog", layer_param(km, l)),
+        ("tog", [l]) => kl(format!("→{}", layer_param(km, l)), ""),
         ("mo", [l]) => kl("mo", layer_param(km, l)),
         ("to", [l]) => kl("to", layer_param(km, l)),
         ("bootloader", _) => kl("Boot", ""),

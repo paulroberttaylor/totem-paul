@@ -16,9 +16,10 @@ pub fn code_char(code: &str) -> Option<char> {
     }
 }
 
-/// Character typed when this binding is tapped (`kp`, or the tap of `mt`/`lt`).
-pub fn binding_char(b: &Binding) -> Option<char> {
-    b.tap().and_then(code_char)
+/// Character typed when this binding is tapped (`kp`, or the tap of a hold-tap such as
+/// `mt`, `lt`, or a custom `hml`/`hmr` from the keymap).
+pub fn binding_char(km: &Keymap, b: &Binding) -> Option<char> {
+    km.tap_key(b).as_deref().and_then(code_char)
 }
 
 /// Display name of a layer: its `display-name`, else its node name.
@@ -29,23 +30,58 @@ pub fn layer_name(km: &Keymap, idx: usize) -> String {
         .unwrap_or_default()
 }
 
-/// Position on BASE (layer 0) of the key you hold to reach `layer`
-/// (`&lt LAYER x` or `&mo LAYER`).
+/// Position on BASE (layer 0) of the key you hold to reach `layer`: `&lt LAYER x`,
+/// `&mo LAYER`, or a custom hold-tap whose hold is a layer (`&tmux_term TERM 0`).
 pub fn hold_key_for_layer(km: &Keymap, layer: usize) -> Option<usize> {
     let base = km.layers.first()?;
-    base.bindings
-        .iter()
-        .position(|b| match b.behavior.as_str() {
-            "lt" | "mo" => b
-                .params
-                .first()
-                .and_then(|p| km.resolve_layer(p))
-                .is_some_and(|l| l == layer),
-            _ => false,
-        })
+    base.bindings.iter().position(|b| {
+        if b.behavior == "mo" {
+            return b.params.first().and_then(|p| km.resolve_layer(p)) == Some(layer);
+        }
+        km.hold_layer(b) == Some(layer)
+    })
 }
 
-/// Positions on BASE of `&mt SHIFT x` keys (hold to shift).
+/// Name of the layer held by the BASE key at `pos`, if it holds one.
+pub fn hold_layer_name(km: &Keymap, pos: usize) -> Option<String> {
+    let b = km.layers.first()?.bindings.get(pos)?;
+    km.hold_layer(b).map(|l| layer_name(km, l))
+}
+
+/// How a layer is reached from BASE.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// BASE itself.
+    Always,
+    /// Hold this BASE position.
+    Hold(usize),
+    /// Conditional layer: hold all of these BASE positions together (`NAV`+`SYM` -> `ADJUST`).
+    Chord(Vec<usize>),
+    /// Toggle / combo only.
+    Other,
+}
+
+/// Work out how `layer` is reached, including conditional layers.
+pub fn reach(km: &Keymap, layer: usize) -> Reach {
+    if layer == 0 {
+        return Reach::Always;
+    }
+    if let Some(p) = hold_key_for_layer(km, layer) {
+        return Reach::Hold(p);
+    }
+    if let Some(req) = km.conditional_requirements(layer) {
+        let keys: Vec<usize> = req
+            .iter()
+            .filter_map(|l| hold_key_for_layer(km, *l))
+            .collect();
+        if !keys.is_empty() && keys.len() == req.len() {
+            return Reach::Chord(keys);
+        }
+    }
+    Reach::Other
+}
+
+/// Positions on BASE of keys whose hold is Shift (`&mt SHIFT x`, `&hml LSHFT x`).
 pub fn shift_hold_keys(km: &Keymap) -> Vec<usize> {
     let Some(base) = km.layers.first() else {
         return vec![];
@@ -54,7 +90,11 @@ pub fn shift_hold_keys(km: &Keymap) -> Vec<usize> {
         .iter()
         .enumerate()
         .filter(|(_, b)| {
-            b.behavior == "mt" && matches!(b.hold(), Some("LSHFT" | "RSHFT" | "LSHIFT" | "RSHIFT"))
+            matches!(
+                km.hold_of(b),
+                Some(zmk_keymap::Action::Modifier(m))
+                    if matches!(m.as_str(), "LSHFT" | "RSHFT" | "LSHIFT" | "RSHIFT")
+            )
         })
         .map(|(i, _)| i)
         .collect()
@@ -79,7 +119,7 @@ pub struct Located {
 pub fn combo_for_char(km: &Keymap, c: char) -> Option<&Combo> {
     km.combos
         .iter()
-        .find(|cb| cb.binding.behavior == "kp" && binding_char(&cb.binding) == Some(c))
+        .find(|cb| cb.binding.behavior == "kp" && binding_char(km, &cb.binding) == Some(c))
 }
 
 fn is_digit_class(c: char) -> bool {
@@ -103,7 +143,7 @@ pub fn locate(km: &Keymap, c: char) -> Option<Located> {
         km.layers[layer]
             .bindings
             .iter()
-            .position(|b| binding_char(b) == Some(target))
+            .position(|b| binding_char(km, b) == Some(target))
     };
 
     if let Some(pos) = at(0) {
@@ -123,7 +163,7 @@ pub fn locate(km: &Keymap, c: char) -> Option<Located> {
         let score = km.layers[layer]
             .bindings
             .iter()
-            .filter_map(binding_char)
+            .filter_map(|b| binding_char(km, b))
             .filter(|ch| is_digit_class(*ch) == is_digit_class(target))
             .count();
         let reachable = hold_key_for_layer(km, layer).is_some();
@@ -164,7 +204,7 @@ pub fn position_on_layer(km: &Keymap, layer: usize, c: char) -> Option<usize> {
         .get(layer)?
         .bindings
         .iter()
-        .position(|b| binding_char(b) == Some(target) || binding_char(b) == Some(c))
+        .position(|b| binding_char(km, b) == Some(target) || binding_char(km, b) == Some(c))
 }
 
 /// Every typeable character on a layer with its position.
@@ -175,7 +215,7 @@ pub fn typeable_on_layer(km: &Keymap, layer: usize) -> HashMap<usize, char> {
             l.bindings
                 .iter()
                 .enumerate()
-                .filter_map(|(i, b)| binding_char(b).map(|c| (i, c)))
+                .filter_map(|(i, b)| binding_char(km, b).map(|c| (i, c)))
                 .collect()
         })
         .unwrap_or_default()

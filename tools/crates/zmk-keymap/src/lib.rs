@@ -50,7 +50,81 @@ pub struct Combo {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Macro {
     pub label: String,
+    /// Devicetree node name (`tmux_cmd` for `tmx: tmux_cmd`).
+    pub node: String,
+    pub display_name: Option<String>,
+    /// `#binding-cells`: 0 for `zmk,behavior-macro`, 1 for one-param, 2 for two-param.
+    pub binding_cells: usize,
     pub bindings_raw: String,
+}
+
+/// A custom `zmk,behavior-hold-tap` definition such as `hml` / `tmux_term`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct HoldTap {
+    /// Devicetree label, which is also the behaviour name used in bindings (`hml`).
+    pub label: String,
+    pub node: String,
+    pub display_name: Option<String>,
+    /// First entry of `bindings = <&HOLD>, <&TAP>` (behaviour name without `&`).
+    pub hold_behavior: String,
+    pub tap_behavior: String,
+}
+
+/// A `zmk,conditional-layers` rule: `then_layer` is active while all `if_layers` are.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ConditionalLayer {
+    pub name: String,
+    pub if_layers: Vec<String>,
+    pub then_layer: String,
+}
+
+/// What one half of a hold-tap (or a plain key) does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// A keycode (`A`, `LC(B)`).
+    Key(String),
+    /// A modifier keycode (`LALT`).
+    Modifier(String),
+    /// A layer parameter (`TERM`, `2`); resolve with [`Keymap::resolve_layer`].
+    Layer(String),
+    /// Some other behaviour, by name (`tmux_prefix`).
+    Behavior(String),
+}
+
+impl Action {
+    pub fn key(&self) -> Option<&str> {
+        match self {
+            Action::Key(k) | Action::Modifier(k) => Some(k),
+            _ => None,
+        }
+    }
+}
+
+/// True for plain modifier keycodes (`LALT`, `RCTL`, ...).
+pub fn is_modifier(code: &str) -> bool {
+    matches!(
+        code,
+        "LCTRL"
+            | "LCTL"
+            | "LCONTROL"
+            | "RCTRL"
+            | "RCTL"
+            | "RCONTROL"
+            | "LSHFT"
+            | "LSHIFT"
+            | "RSHFT"
+            | "RSHIFT"
+            | "LALT"
+            | "RALT"
+            | "LOPT"
+            | "ROPT"
+            | "LGUI"
+            | "RGUI"
+            | "LCMD"
+            | "RCMD"
+            | "LWIN"
+            | "RWIN"
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -59,6 +133,8 @@ pub struct Keymap {
     pub layers: Vec<Layer>,
     pub combos: Vec<Combo>,
     pub macros: Vec<Macro>,
+    pub hold_taps: Vec<HoldTap>,
+    pub conditional_layers: Vec<ConditionalLayer>,
 }
 
 /// Split the inside of a `< ... >` into whitespace-separated tokens,
@@ -165,6 +241,91 @@ impl Binding {
 }
 
 impl Keymap {
+    /// Custom hold-tap definition by behaviour name (`hml`).
+    pub fn hold_tap(&self, behavior: &str) -> Option<&HoldTap> {
+        self.hold_taps.iter().find(|h| h.label == behavior)
+    }
+
+    /// Hold-tap (built-in `mt`/`lt` or a custom one from the file) with both params.
+    pub fn is_hold_tap(&self, b: &Binding) -> bool {
+        b.params.len() == 2
+            && (matches!(b.behavior.as_str(), "mt" | "lt") || self.hold_tap(&b.behavior).is_some())
+    }
+
+    /// What tapping this binding does: `kp X` -> Key(X); hold-taps -> their tap half.
+    pub fn tap_of(&self, b: &Binding) -> Option<Action> {
+        match (b.behavior.as_str(), b.params.as_slice()) {
+            ("kp", [k]) => return Some(Action::Key(k.clone())),
+            ("mt" | "lt", [_, k]) => return Some(Action::Key(k.clone())),
+            _ => {}
+        }
+        let ht = self.hold_tap(&b.behavior)?;
+        let [_, tap_param] = b.params.as_slice() else {
+            return None;
+        };
+        Some(Self::half(&ht.tap_behavior, tap_param))
+    }
+
+    /// What holding this binding does: `mt M K` -> Modifier(M); `lt L K` -> Layer(L);
+    /// custom hold-taps -> by their hold behaviour (`&kp` -> key/modifier, `&mo` -> layer).
+    pub fn hold_of(&self, b: &Binding) -> Option<Action> {
+        match (b.behavior.as_str(), b.params.as_slice()) {
+            ("mt", [h, _]) => return Some(Self::key_action(h)),
+            ("lt", [l, _]) => return Some(Action::Layer(l.clone())),
+            _ => {}
+        }
+        let ht = self.hold_tap(&b.behavior)?;
+        let [hold_param, _] = b.params.as_slice() else {
+            return None;
+        };
+        Some(Self::half(&ht.hold_behavior, hold_param))
+    }
+
+    fn key_action(code: &str) -> Action {
+        if is_modifier(code) {
+            Action::Modifier(code.to_string())
+        } else {
+            Action::Key(code.to_string())
+        }
+    }
+
+    fn half(behavior: &str, param: &str) -> Action {
+        match behavior {
+            "kp" => Self::key_action(param),
+            "mo" | "tog" | "to" | "sl" | "lt" => Action::Layer(param.to_string()),
+            // Zero-cell behaviours (macros) ignore the param.
+            other => Action::Behavior(other.to_string()),
+        }
+    }
+
+    /// Keycode typed when tapped (`kp`, or the tap half of a hold-tap), if it is a key.
+    pub fn tap_key(&self, b: &Binding) -> Option<String> {
+        match self.tap_of(b)? {
+            Action::Key(k) | Action::Modifier(k) => Some(k),
+            _ => None,
+        }
+    }
+
+    /// Layer index reached by holding this binding (`lt`, or a hold-tap whose hold is `&mo`).
+    pub fn hold_layer(&self, b: &Binding) -> Option<usize> {
+        match self.hold_of(b)? {
+            Action::Layer(l) => self.resolve_layer(&l),
+            _ => None,
+        }
+    }
+
+    /// Layers that must all be active to turn on conditional layer `layer`.
+    pub fn conditional_requirements(&self, layer: usize) -> Option<Vec<usize>> {
+        self.conditional_layers.iter().find_map(|c| {
+            (self.resolve_layer(&c.then_layer) == Some(layer)).then(|| {
+                c.if_layers
+                    .iter()
+                    .filter_map(|l| self.resolve_layer(l))
+                    .collect()
+            })
+        })
+    }
+
     pub fn layer(&self, name_or_node: &str) -> Option<&Layer> {
         self.layer_index(name_or_node).map(|i| &self.layers[i])
     }
@@ -424,6 +585,20 @@ fn unquote(s: &str) -> String {
     s.trim().trim_matches('"').to_string()
 }
 
+/// Contents of every `<...>` group of a property (`<&kp>, <&kp>` gives two).
+fn angle_groups(p: &Prop) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = p.value.as_str();
+    while let Some(lt) = rest.find('<') {
+        let Some(gt) = rest[lt..].find('>') else {
+            break;
+        };
+        out.push(&rest[lt + 1..lt + gt]);
+        rest = &rest[lt + gt + 1..];
+    }
+    out
+}
+
 fn angle_inner(p: &Prop) -> &str {
     let v = p.value.trim();
     v.strip_prefix('<')
@@ -518,17 +693,74 @@ pub fn parse(src: &str) -> Result<Keymap, Error> {
     let mut macro_nodes = Vec::new();
     collect(
         &doc.root,
-        &|n| n.has_compatible("zmk,behavior-macro"),
+        &|n| {
+            n.has_compatible("zmk,behavior-macro")
+                || n.has_compatible("zmk,behavior-macro-one-param")
+                || n.has_compatible("zmk,behavior-macro-two-param")
+        },
         &mut macro_nodes,
     );
     let macros = macro_nodes
         .into_iter()
         .map(|n| Macro {
             label: n.label.clone().unwrap_or_else(|| n.name.clone()),
+            node: n.name.clone(),
+            display_name: n.prop("display-name").map(|p| unquote(&p.value)),
+            binding_cells: if n.has_compatible("zmk,behavior-macro-one-param") {
+                1
+            } else if n.has_compatible("zmk,behavior-macro-two-param") {
+                2
+            } else {
+                0
+            },
             bindings_raw: n
                 .prop("bindings")
                 .map(|p| angle_inner(p).trim().to_string())
                 .unwrap_or_default(),
+        })
+        .collect();
+
+    let mut ht_nodes = Vec::new();
+    collect(
+        &doc.root,
+        &|n| n.has_compatible("zmk,behavior-hold-tap"),
+        &mut ht_nodes,
+    );
+    let hold_taps = ht_nodes
+        .into_iter()
+        .filter_map(|n| {
+            let groups = angle_groups(n.prop("bindings")?);
+            let name_of = |g: Option<&&str>| {
+                g.and_then(|g| tokens(g).into_iter().next())
+                    .and_then(|t| t.strip_prefix('&').map(str::to_string))
+            };
+            Some(HoldTap {
+                label: n.label.clone().unwrap_or_else(|| n.name.clone()),
+                node: n.name.clone(),
+                display_name: n.prop("display-name").map(|p| unquote(&p.value)),
+                hold_behavior: name_of(groups.first())?,
+                tap_behavior: name_of(groups.get(1))?,
+            })
+        })
+        .collect();
+
+    let mut cl_parents = Vec::new();
+    collect(
+        &doc.root,
+        &|n| n.has_compatible("zmk,conditional-layers"),
+        &mut cl_parents,
+    );
+    let conditional_layers = cl_parents
+        .into_iter()
+        .flat_map(|p| p.children.iter())
+        .filter_map(|c| {
+            Some(ConditionalLayer {
+                name: c.name.clone(),
+                if_layers: tokens(angle_inner(c.prop("if-layers")?)),
+                then_layer: tokens(angle_inner(c.prop("then-layer")?))
+                    .into_iter()
+                    .next()?,
+            })
         })
         .collect();
 
@@ -537,6 +769,8 @@ pub fn parse(src: &str) -> Result<Keymap, Error> {
         layers,
         combos,
         macros,
+        hold_taps,
+        conditional_layers,
     })
 }
 
@@ -597,6 +831,59 @@ pub fn keycode_char(code: &str) -> Option<char> {
         }
     };
     Some(c)
+}
+
+/// tmux action name for the key sent after the prefix (`&tmx Z` -> `zoom`).
+fn tmux_name(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "LS(T)" => "sesh",
+        "LC(H)" => "win←",
+        "LC(L)" => "win→",
+        "C" => "new",
+        "W" => "wins",
+        "H" => "pane←",
+        "J" => "pane↓",
+        "K" => "pane↑",
+        "L" => "pane→",
+        "Z" => "zoom",
+        "LBKT" => "copy",
+        "RBKT" => "paste",
+        "PRCNT" => "spl|",
+        "DQT" => "spl—",
+        "X" => "kill",
+        "N1" => "win1",
+        "N2" => "win2",
+        "N3" => "win3",
+        _ => return None,
+    })
+}
+
+fn lower_key(code: &str) -> String {
+    match code {
+        "SPACE" => "␣".to_string(),
+        c => keycode_char(c).map_or_else(|| c.to_lowercase(), |ch| ch.to_string()),
+    }
+}
+
+/// Short key-cap text for behaviours that are not plain keys, if known:
+/// `&tmx Z` -> `zoom`, `&ldr E` -> `␣e`, `&ldr2 B D` -> `␣bd`, `&dictate` -> `Dict`,
+/// `&caps_word` -> `CapsW`, `&bt BT_SEL 2` -> `BT 2`, `&bt BT_CLR` -> `BTclr`,
+/// `&out OUT_TOG` -> `Out`, `&bootloader` -> `Boot`.
+pub fn behavior_label(b: &Binding) -> Option<String> {
+    let ps = b.params.as_slice();
+    Some(match (b.behavior.as_str(), ps) {
+        ("tmx", [k]) => tmux_name(k).map_or_else(|| format!("t:{}", lower_key(k)), String::from),
+        ("ldr", [k]) => format!("␣{}", lower_key(k)),
+        ("ldr2", [a, b]) => format!("␣{}{}", lower_key(a), lower_key(b)),
+        ("dictate", _) => "Dict".into(),
+        ("caps_word", _) => "CapsW".into(),
+        ("bootloader", _) => "Boot".into(),
+        ("bt", [c, n]) if c == "BT_SEL" => format!("BT {n}"),
+        ("bt", [c]) if c == "BT_CLR" => "BTclr".into(),
+        ("bt", [c]) if c == "BT_CLR_ALL" => "BTclrA".into(),
+        ("out", _) => "Out".into(),
+        _ => return None,
+    })
 }
 
 /// Replace the `bindings = < ... >;` of one layer, formatted into rows of
@@ -718,6 +1005,132 @@ mod tests {
         assert_eq!(k.resolve_layer("ONE"), Some(1));
         let out = replace_layer_bindings(src, "a", &k.layers[0].bindings, &[1, 1]).unwrap();
         assert_eq!(parse(&out).unwrap(), k);
+    }
+
+    const CUSTOM: &str = r#"
+#define BASE 0
+#define TERM 1
+/ {
+  behaviors {
+    hml: home_row_mod_left {
+      compatible = "zmk,behavior-hold-tap";
+      display-name = "Home Row Mod (left)";
+      #binding-cells = <2>;
+      bindings = <&kp>, <&kp>;
+    };
+    tmux_term: tmux_term {
+      compatible = "zmk,behavior-hold-tap";
+      #binding-cells = <2>;
+      bindings = <&mo>, <&tmux_prefix>;
+    };
+  };
+  conditional_layers {
+    compatible = "zmk,conditional-layers";
+    adjust { if-layers = <BASE TERM>; then-layer = <2>; };
+  };
+  macros {
+    tmux_prefix: tmux_prefix {
+      compatible = "zmk,behavior-macro";
+      display-name = "TMUX prefix";
+      #binding-cells = <0>;
+      bindings = <&macro_tap &kp LC(B)>;
+    };
+    tmx: tmux_cmd {
+      compatible = "zmk,behavior-macro-one-param";
+      display-name = "tmux";
+      #binding-cells = <1>;
+      bindings = <&macro_tap &kp LC(B)>, <&macro_param_1to1>, <&macro_tap &kp MACRO_PLACEHOLDER>;
+    };
+    ldr2: l2 {
+      compatible = "zmk,behavior-macro-two-param";
+      #binding-cells = <2>;
+      bindings = <&macro_tap &kp SPACE>;
+    };
+  };
+  keymap {
+    compatible = "zmk,keymap";
+    a { display-name = "BASE"; bindings = <&hml LALT A &tmux_term TERM 0 &lt TERM B &mt LSHFT C &kp D>; };
+    b { display-name = "TERM"; bindings = <&trans>; };
+    c { display-name = "ADJ"; bindings = <&trans>; };
+  };
+};
+"#;
+
+    #[test]
+    fn parses_hold_taps_macros_conditional_layers() {
+        let k = parse(CUSTOM).unwrap();
+        assert_eq!(k.hold_taps.len(), 2);
+        let h = k.hold_tap("hml").unwrap();
+        assert_eq!(h.node, "home_row_mod_left");
+        assert_eq!(h.display_name.as_deref(), Some("Home Row Mod (left)"));
+        assert_eq!(
+            (h.hold_behavior.as_str(), h.tap_behavior.as_str()),
+            ("kp", "kp")
+        );
+        let t = k.hold_tap("tmux_term").unwrap();
+        assert_eq!(
+            (t.hold_behavior.as_str(), t.tap_behavior.as_str()),
+            ("mo", "tmux_prefix")
+        );
+        assert_eq!(t.display_name, None);
+        let cells: Vec<_> = k
+            .macros
+            .iter()
+            .map(|m| (m.label.as_str(), m.binding_cells))
+            .collect();
+        assert_eq!(cells, [("tmux_prefix", 0), ("tmx", 1), ("ldr2", 2)]);
+        assert_eq!(k.macros[1].display_name.as_deref(), Some("tmux"));
+        assert_eq!(k.macros[1].node, "tmux_cmd");
+        assert_eq!(k.conditional_layers.len(), 1);
+        assert_eq!(k.conditional_layers[0].if_layers, ["BASE", "TERM"]);
+        assert_eq!(k.conditional_layers[0].then_layer, "2");
+        assert_eq!(k.conditional_requirements(2), Some(vec![0, 1]));
+        assert_eq!(k.conditional_requirements(1), None);
+    }
+
+    #[test]
+    fn resolves_custom_hold_taps() {
+        let k = parse(CUSTOM).unwrap();
+        let b = &k.layers[0].bindings;
+        assert!(k.is_hold_tap(&b[0]) && k.is_hold_tap(&b[1]) && k.is_hold_tap(&b[2]));
+        assert!(!k.is_hold_tap(&b[4]));
+        assert_eq!(k.tap_of(&b[0]), Some(Action::Key("A".into())));
+        assert_eq!(k.hold_of(&b[0]), Some(Action::Modifier("LALT".into())));
+        assert_eq!(k.tap_key(&b[0]).as_deref(), Some("A"));
+        assert_eq!(k.hold_of(&b[1]), Some(Action::Layer("TERM".into())));
+        assert_eq!(k.hold_layer(&b[1]), Some(1));
+        assert_eq!(
+            k.tap_of(&b[1]),
+            Some(Action::Behavior("tmux_prefix".into()))
+        );
+        assert_eq!(k.tap_key(&b[1]), None);
+        // built-ins keep working
+        assert_eq!(k.hold_layer(&b[2]), Some(1));
+        assert_eq!(k.tap_key(&b[2]).as_deref(), Some("B"));
+        assert_eq!(k.hold_of(&b[3]), Some(Action::Modifier("LSHFT".into())));
+        assert_eq!(k.tap_of(&b[4]), Some(Action::Key("D".into())));
+        assert_eq!(k.hold_of(&b[4]), None);
+        // old Binding API unchanged
+        assert!(b[2].is_hold_tap() && !b[0].is_hold_tap());
+        assert_eq!(b[0].tap(), None);
+    }
+
+    #[test]
+    fn behavior_labels() {
+        let l = |s: &str| behavior_label(&Binding::parse(s).unwrap());
+        assert_eq!(l("&tmx Z").as_deref(), Some("zoom"));
+        assert_eq!(l("&tmx PRCNT").as_deref(), Some("spl|"));
+        assert_eq!(l("&tmx F9").as_deref(), Some("t:f9"));
+        assert_eq!(l("&ldr E").as_deref(), Some("␣e"));
+        assert_eq!(l("&ldr SPACE").as_deref(), Some("␣␣"));
+        assert_eq!(l("&ldr2 B D").as_deref(), Some("␣bd"));
+        assert_eq!(l("&dictate").as_deref(), Some("Dict"));
+        assert_eq!(l("&caps_word").as_deref(), Some("CapsW"));
+        assert_eq!(l("&bt BT_SEL 3").as_deref(), Some("BT 3"));
+        assert_eq!(l("&bt BT_CLR").as_deref(), Some("BTclr"));
+        assert_eq!(l("&out OUT_TOG").as_deref(), Some("Out"));
+        assert_eq!(l("&bootloader").as_deref(), Some("Boot"));
+        assert_eq!(l("&kp A"), None);
     }
 
     #[test]

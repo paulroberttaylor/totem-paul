@@ -71,7 +71,9 @@ mod tests {
     fn loads_real_files() {
         let root = test_repo();
         let km = load_keymap(&root).unwrap();
-        assert_eq!(km.layers.len(), 5);
+        assert_eq!(km.layers.len(), 8);
+        assert!(km.layer("GAME").is_some());
+        assert_eq!(km.hold_taps.len(), 3);
         let layout = load_layout(&root).unwrap();
         assert_eq!(layout.len(), 38);
     }

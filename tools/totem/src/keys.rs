@@ -1,7 +1,7 @@
 //! Key and binding helpers shared by several commands: canonical forms for
 //! comparison, short labels for drawing, and Totem position descriptions.
 
-use zmk_keymap::{Binding, Keymap, keycode_char};
+use zmk_keymap::{Action, Binding, Keymap, behavior_label, keycode_char};
 use zmk_layout::{Hand, PhysicalLayout};
 use zmk_studio::keycode_to_usage;
 
@@ -45,6 +45,16 @@ pub fn canon_binding(b: &Binding, km: &Keymap) -> String {
         ("lt", [l, t]) => vec![canon_layer(km, l), canon_keycode(t)],
         ("tog" | "mo" | "to", [l]) => vec![canon_layer(km, l)],
         ("mkp", [m]) => vec![canon_mouse_button(m)],
+        (name, [hold, tap]) if km.hold_tap(name).is_some() => {
+            let ht = km.hold_tap(name).expect("checked");
+            let half = |behavior: &str, p: &str| match behavior {
+                "kp" => canon_keycode(p),
+                "mo" | "tog" | "to" | "lt" => canon_layer(km, p),
+                // Zero-parameter behaviour (macro): the parameter is ignored.
+                _ => "_".to_string(),
+            };
+            vec![half(&ht.hold_behavior, hold), half(&ht.tap_behavior, tap)]
+        }
         _ => b.params.iter().map(|p| p.trim().to_string()).collect(),
     };
     format!("&{} {}", b.behavior, params.join(" "))
@@ -101,6 +111,8 @@ pub fn key_label(code: &str) -> String {
         "LEFT" | "LEFT_ARROW" => "←",
         "RIGHT" | "RIGHT_ARROW" => "→",
         "CAPS" | "CAPSLOCK" => "Caps",
+        "LANG1" => "かな",
+        "LANG2" => "英数",
         _ => "",
     };
     if !named.is_empty() {
@@ -163,7 +175,32 @@ fn kl(tap: impl Into<String>, hold: impl Into<String>) -> KeyLabel {
     }
 }
 
+fn action_label(a: &Action, km: &Keymap) -> String {
+    match a {
+        Action::Key(k) | Action::Modifier(k) => key_label(k),
+        Action::Layer(l) => layer_name(km, l),
+        Action::Behavior(n) => {
+            binding_label(
+                &Binding {
+                    behavior: n.clone(),
+                    params: vec![],
+                },
+                km,
+            )
+            .tap
+        }
+    }
+}
+
 pub fn binding_label(b: &Binding, km: &Keymap) -> KeyLabel {
+    if km.hold_tap(&b.behavior).is_some()
+        && let (Some(tap), Some(hold)) = (km.tap_of(b), km.hold_of(b))
+    {
+        return kl(action_label(&tap, km), action_label(&hold, km));
+    }
+    if let Some(text) = behavior_label(b) {
+        return kl(text, "");
+    }
     match (b.behavior.as_str(), b.params.as_slice()) {
         ("trans", _) => kl("▽", ""),
         ("none", _) => kl("∅", ""),
@@ -174,7 +211,7 @@ pub fn binding_label(b: &Binding, km: &Keymap) -> KeyLabel {
         ("mmv", [d]) => kl(direction_label(d, "Ms", "←", "→", "↑", "↓"), ""),
         ("msc", [d]) => kl(direction_label(d, "Sc", "←", "→", "↑", "↓"), ""),
         ("studio_unlock", _) => kl("Unlock", ""),
-        ("tog", [l]) => kl("tog", layer_name(km, l)),
+        ("tog", [l]) => kl(format!("→{}", layer_name(km, l)), ""),
         ("mo", [l]) => kl("mo", layer_name(km, l)),
         ("to", [l]) => kl("to", layer_name(km, l)),
         ("bootloader", _) => kl("Boot", ""),
@@ -192,7 +229,7 @@ pub fn binding_short(b: &Binding, km: &Keymap) -> String {
     let l = binding_label(b, km);
     if l.hold.is_empty() {
         l.tap
-    } else if b.is_hold_tap() {
+    } else if km.is_hold_tap(b) {
         format!("{} (hold {})", l.tap, l.hold)
     } else {
         format!("{} {}", l.tap, l.hold)
@@ -261,6 +298,14 @@ mod tests {
             ],
             combos: vec![],
             macros: vec![],
+            hold_taps: vec![zmk_keymap::HoldTap {
+                label: "hml".into(),
+                node: "home_row_mod_left".into(),
+                display_name: None,
+                hold_behavior: "kp".into(),
+                tap_behavior: "kp".into(),
+            }],
+            conditional_layers: vec![],
         };
         assert_eq!(binding_label(&b("&kp N1"), &km), kl("1", ""));
         assert_eq!(binding_label(&b("&kp SEMI"), &km), kl(";", ""));
@@ -270,6 +315,26 @@ mod tests {
         assert_eq!(binding_label(&b("&mt LCTRL R"), &km), kl("R", "⌃"));
         assert_eq!(binding_label(&b("&mt RSHFT N"), &km), kl("N", "⇧"));
         assert_eq!(binding_label(&b("&lt NUM DEL"), &km), kl("Del", "NUM"));
+        assert_eq!(binding_label(&b("&hml LALT A"), &km), kl("A", "⌥"));
+        assert_eq!(binding_label(&b("&hml LSHFT T"), &km), kl("T", "⇧"));
+        assert_eq!(binding_label(&b("&tog NUM"), &km), kl("→NUM", ""));
+        assert_eq!(binding_label(&b("&kp LANG2"), &km), kl("英数", ""));
+        assert_eq!(binding_label(&b("&kp LANG1"), &km), kl("かな", ""));
+        assert_eq!(binding_label(&b("&tmx Z"), &km), kl("zoom", ""));
+        assert_eq!(binding_label(&b("&ldr2 B D"), &km), kl("␣bd", ""));
+        assert_eq!(binding_label(&b("&bt BT_SEL 2"), &km), kl("BT 2", ""));
+        assert_eq!(binding_label(&b("&bt BT_CLR"), &km), kl("BTclr", ""));
+        assert_eq!(binding_label(&b("&out OUT_TOG"), &km), kl("Out", ""));
+        assert_eq!(binding_label(&b("&caps_word"), &km), kl("CapsW", ""));
+        assert_eq!(binding_label(&b("&dictate"), &km), kl("Dict", ""));
+        assert_eq!(
+            binding_short(&b("&hml LALT A"), &km),
+            "A (hold ⌥)".to_string()
+        );
+        assert_eq!(
+            canon_binding(&b("&hml LCTL A"), &km),
+            canon_binding(&b("&hml LCTRL A"), &km)
+        );
         assert_eq!(binding_label(&b("&trans"), &km), kl("▽", ""));
         assert_eq!(binding_label(&b("&mkp LCLK"), &km), kl("LClk", ""));
         assert_eq!(binding_label(&b("&mmv MOVE_LEFT"), &km), kl("Ms←", ""));

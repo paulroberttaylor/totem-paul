@@ -16,16 +16,27 @@ fn km() -> Keymap {
 fn layers() {
     let k = km();
     let names: Vec<_> = k.layers.iter().map(|l| l.name.clone().unwrap()).collect();
-    assert_eq!(names, ["BASE", "NAV", "NUM", "SYM", "MOUSE"]);
+    assert_eq!(
+        names,
+        [
+            "BASE", "NAV", "NUM", "SYM", "MOUSE", "GAME", "TERM", "ADJUST"
+        ]
+    );
     for l in &k.layers {
         assert_eq!(l.bindings.len(), 38, "{}", l.node);
     }
     let base = k.layer("base").unwrap();
     assert_eq!(base.node, "base_layer");
-    assert_eq!(base.bindings[10].to_zmk(), "&mt LALT A");
-    assert_eq!(base.bindings[10].tap(), Some("A"));
-    assert_eq!(base.bindings[10].hold(), Some("LALT"));
-    assert!(base.bindings[10].is_hold_tap());
+    assert_eq!(base.bindings[10].to_zmk(), "&hml LALT A");
+    assert_eq!(k.tap_of(&base.bindings[10]), Some(Action::Key("A".into())));
+    assert_eq!(
+        k.hold_of(&base.bindings[10]),
+        Some(Action::Modifier("LALT".into()))
+    );
+    assert!(k.is_hold_tap(&base.bindings[10]));
+    assert_eq!(base.bindings[37].to_zmk(), "&kp DEL");
+    assert_eq!(k.hold_layer(&base.bindings[31]), Some(6));
+    assert_eq!(k.resolve_layer("ADJ"), Some(7));
     assert_eq!(base.bindings[32].to_zmk(), "&lt NUM DEL");
     assert_eq!(k.resolve_layer("NUM"), Some(2));
     assert_eq!(k.resolve_layer("3"), Some(3));
@@ -47,13 +58,36 @@ fn layers() {
 fn combos_macros_defines() {
     let k = km();
     assert_eq!(k.combos.len(), 5);
+    let names: Vec<_> = k.hold_taps.iter().map(|h| h.label.as_str()).collect();
+    assert_eq!(names, ["hml", "hmr", "tmux_term"]);
+    assert_eq!(k.hold_tap("tmux_term").unwrap().hold_behavior, "mo");
+    assert_eq!(k.hold_tap("tmux_term").unwrap().tap_behavior, "tmux_prefix");
+    assert_eq!(k.conditional_requirements(7), Some(vec![1, 3]));
+    let cells = |l: &str| {
+        k.macros
+            .iter()
+            .find(|m| m.label == l)
+            .unwrap()
+            .binding_cells
+    };
+    assert_eq!(
+        (cells("tmx"), cells("ldr"), cells("ldr2"), cells("dictate")),
+        (1, 1, 2, 0)
+    );
     let tilde = k.combos.iter().find(|c| c.name == "combo_tilde").unwrap();
     assert_eq!(tilde.key_positions, [2, 3]);
     assert_eq!(tilde.timeout_ms, Some(50));
     assert_eq!(tilde.layers, Some(vec!["BASE".to_string()]));
     let mouse = k.combos.iter().find(|c| c.name == "combo_mouse").unwrap();
     assert_eq!(mouse.key_positions, [20, 31]);
-    assert_eq!(mouse.layers, None);
+    assert_eq!(
+        mouse.layers,
+        Some(
+            ["BASE", "NAV", "NUM", "SYM", "MOUSE"]
+                .map(String::from)
+                .to_vec()
+        )
+    );
     assert_eq!(mouse.binding.to_zmk(), "&tog MOUSE");
     let labels: Vec<_> = k.macros.iter().map(|m| m.label.as_str()).collect();
     assert!(labels.contains(&"tmux_prefix") && labels.contains(&"pound"));
