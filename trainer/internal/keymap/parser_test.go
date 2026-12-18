@@ -114,13 +114,13 @@ func TestParseKeymap_SYMLayerSymbols(t *testing.T) {
 	}
 	sym := km.Layers[3] // SYM is now layer 3
 
-	// Position 0 should be !
-	if sym.Bindings[0].Char != "!" {
-		t.Errorf("SYM pos 0: want char '!', got %q", sym.Bindings[0].Char)
+	// Position 0 should be @ (SYM layer redesigned 2026-03-10, commit 4f12143)
+	if sym.Bindings[0].Char != "@" {
+		t.Errorf("SYM pos 0: want char '@', got %q", sym.Bindings[0].Char)
 	}
-	// Position 3 should be $
-	if sym.Bindings[3].Char != "$" {
-		t.Errorf("SYM pos 3: want char '$', got %q", sym.Bindings[3].Char)
+	// Position 3 should be %
+	if sym.Bindings[3].Char != "%" {
+		t.Errorf("SYM pos 3: want char '%%', got %q", sym.Bindings[3].Char)
 	}
 }
 

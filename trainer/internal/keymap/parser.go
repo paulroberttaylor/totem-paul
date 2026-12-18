@@ -35,7 +35,9 @@ func Parse(content string) (*Keymap, error) {
 }
 
 var bindingsRe = regexp.MustCompile(`bindings\s*=\s*<([^>]+)>`)
-var labelRe = regexp.MustCompile(`label\s*=\s*"([^"]+)"`)
+
+// Layer names: ZMK Studio uses display-name; older keymaps use label.
+var labelRe = regexp.MustCompile(`(?:display-name|label)\s*=\s*"([^"]+)"`)
 var comboNameRe = regexp.MustCompile(`(\w+)\s*\{`)
 var keyPosRe = regexp.MustCompile(`key-positions\s*=\s*<([^>]+)>`)
 
